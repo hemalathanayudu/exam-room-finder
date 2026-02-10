@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Exam Room Finder</title>
+
+    <!-- QuaggaJS for barcode scanning in browser -->
+    <script src="https://cdn.jsdelivr.net/npm/@ericblade/quagga2/dist/quagga.min.js"></script>
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0a0a2e;
+            color: white;
+            min-height: 100vh;
+        }
+
+        /* ── HEADER ── */
+        .header {
+            background: #1a1a4e;
+            padding: 20px;
+            text-align: center;
+        }
+        .header h1 {
+            font-size: 2.5rem;
+            color: #00d4ff;
+        }
+        .header p {
+            color: #888;
+            margin-top: 5px;
+            font-size: 1rem;
+        }
+
+        /* ── MAIN LAYOUT ── */
+        .container {
+            max-width: 1000px;
+            margin: 30px auto;
+            padding: 0 20px;
+            text-align: center;
+        }
+
+        /* ── CAMERA SECTION ── */
+        .camera-section {
+            margin: 20px 0;
+        }
+        .camera-section h2 {
+            color: #ffcc00;
+            margin-bottom: 15px;
+            font-size: 1.3rem;
+        }
+        #scanner-container {
+            width: 400px;
+            height: 300px;
+            margin: 0 auto;
+            border: 3px solid #00d4ff;
+            border-radius: 12px;
+            overflow: hidden;
+            position: relative;
+            background: #000;
+        }
+        #scanner-container video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        #scanner-container canvas {
+            display: none;
+        }
+
+        /* ── MANUAL INPUT ── */
+        .manual-input {
+            margin: 20px 0;
+        }
+        .manual-input input {
+            padding: 12px 20px;
+            font-size: 1.2rem;
+            border: 2px solid #00d4ff;
+            border-radius: 8px;
+            background: #12123a;
+            color: white;
+            width: 250px;
+            text-align: center;
+        }
+        .manual-input button {
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            background: #00d4ff;
+            color: #0a0a2e;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-left: 10px;
+        }
+        .manual-input button:hover {
+            background: #00b8d9;
+        }
+
+        /* ── RESULT CARD ── */
+        .result-card {
+            display: none;
+            background: #12123a;
+            border: 3px solid #00d4ff;
+            border-radius: 16px;
+            padding: 30px;
+            margin: 30px auto;
+            max-width: 700px;
+            animation: fadeIn 0.5s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .student-name {
+            font-size: 2.5rem;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .student-id {
+            color: #aaa;
+            font-size: 1rem;
+            margin-bottom: 20px;
+        }
+
+        /* ── ROOM HIGHLIGHT ── */
+        .room-highlight {
+            background: #00d4ff;
+            padding: 4px;
+            border-radius: 12px;
+            display: inline-block;
+            margin: 15px 0;
+        }
+        .room-inner {
+            background: #0a0a4e;
+            padding: 15px 40px;
+            border-radius: 10px;
+        }
+        .room-inner .label {
+            color: #00d4ff;
+            font-size: 0.9rem;
+        }
+        .room-inner .value {
+            font-size: 2.8rem;
+            font-weight: bold;
+        }
+
+        /* ── DETAILS GRID ── */
+        .details-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 20px;
+        }
+        .detail-cell {
+            background: #1a1a4e;
+            padding: 15px 20px;
+            border-radius: 8px;
+            text-align: left;
+        }
+        .detail-cell .label {
+            color: #00d4ff;
+            font-size: 0.85rem;
+        }
+        .detail-cell .value {
+            font-size: 1.3rem;
+            margin-top: 4px;
+        }
+
+        /* ── ERROR ── */
+        .error-card {
+            display: none;
+            background: #2a0a0a;
+            border: 3px solid #ff4444;
+            border-radius: 16px;
+            padding: 30px;
+            margin: 30px auto;
+            max-width: 500px;
+            animation: fadeIn 0.5s ease;
+        }
+        .error-card h2 { color: #ff4444; }
+        .error-card p { color: #aaa; margin-top: 10px; }
+
+        /* ── STATUS ── */
+        .status {
+            color: #ffcc00;
+            font-size: 1.1rem;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- HEADER -->
+    <div class="header">
+        <h1>EXAM ROOM FINDER</h1>
+        <p>Scan your ID card barcode or enter your Student ID</p>
+    </div>
+
+    <div class="container">
+
+        <!-- CAMERA SCANNER -->
+        <div class="camera-section">
+            <h2>📷 Point your barcode at the camera</h2>
+            <div id="scanner-container"></div>
+            <p class="status" id="scan-status">Initializing camera...</p>
+        </div>
+
+        <!-- MANUAL INPUT -->
+        <div class="manual-input">
+            <p style="color: #666; margin-bottom: 10px;">— OR enter manually —</p>
+            <input type="text" id="manual-id" placeholder="e.g. STU001" 
+                   onkeypress="if(event.key==='Enter') manualLookup()">
+            <button onclick="manualLookup()">SEARCH</button>
+        </div>
+
+        <!-- RESULT CARD -->
+        <div class="result-card" id="result-card">
+            <div class="student-name" id="r-name"></div>
+            <div class="student-id" id="r-id"></div>
+
+            <div class="room-highlight">
+                <div class="room-inner">
+                    <div class="label">YOUR EXAM ROOM</div>
+                    <div class="value" id="r-room"></div>
+                </div>
+            </div>
+
+            <div class="details-grid">
+                <div class="detail-cell">
+                    <div class="label">Subject</div>
+                    <div class="value" id="r-subject"></div>
+                </div>
+                <div class="detail-cell">
+                    <div class="label">Seat</div>
+                    <div class="value" id="r-seat"></div>
+                </div>
+                <div class="detail-cell">
+                    <div class="label">Date</div>
+                    <div class="value" id="r-date"></div>
+                </div>
+                <div class="detail-cell">
+                    <div class="label">Time</div>
+                    <div class="value" id="r-time"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ERROR CARD -->
+        <div class="error-card" id="error-card">
+            <h2>Student Not Found</h2>
+            <p id="error-msg"></p>
+            <p>Please visit the administration desk for help.</p>
+        </div>
+    </div>
+
+    <script>
+        // ── BARCODE SCANNER (QuaggaJS) ──
+        Quagga.init({
+            inputStream: {
+                name: "Live",
+                type: "LiveStream",
+                target: document.querySelector("#scanner-container"),
+                constraints: {
+                    facingMode: "environment",
+                    width: 400,
+                    height: 300
+                }
+            },
+            decoder: {
+                readers: ["code_128_reader", "ean_reader", "ean_8_reader", "code_39_reader"]
+            }
+        }, function (err) {
+            if (err) {
+                document.getElementById("scan-status").textContent = 
+                    "Camera not available — use manual input below";
+                document.getElementById("scan-status").style.color = "#ff4444";
+                console.error(err);
+                return;
+            }
+            Quagga.start();
+            document.getElementById("scan-status").textContent = "Camera active — scanning...";
+            document.getElementById("scan-status").style.color = "#00ff88";
+        });
+
+        let lastScanned = "";
+        let cooldown = false;
+
+        Quagga.onDetected(function (result) {
+            let code = result.codeResult.code;
+            if (code === lastScanned && cooldown) return;
+
+            lastScanned = code;
+            cooldown = true;
+            setTimeout(() => { cooldown = false; }, 3000);
+
+            lookupStudent(code);
+        });
+
+        // ── MANUAL LOOKUP ──
+        function manualLookup() {
+            let id = document.getElementById("manual-id").value.trim();
+            if (id) lookupStudent(id);
+        }
+
+        // ── API CALL ──
+        function lookupStudent(barcode) {
+            document.getElementById("scan-status").textContent = "Looking up: " + barcode + "...";
+
+            fetch("/api/lookup", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ barcode: barcode })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    showResult(data.student);
+                } else {
+                    showError(data.message);
+                }
+            })
+            .catch(err => {
+                showError("Connection error. Please try again.");
+            });
+        }
+
+        // ── SHOW RESULT ──
+        function showResult(s) {
+            document.getElementById("error-card").style.display = "none";
+            document.getElementById("r-name").textContent = s.name.toUpperCase();
+            document.getElementById("r-id").textContent = s.id + "  •  " + s.department;
+            document.getElementById("r-room").textContent = s.room;
+            document.getElementById("r-subject").textContent = s.subject;
+            document.getElementById("r-seat").textContent = s.seat;
+            document.getElementById("r-date").textContent = s.date;
+            document.getElementById("r-time").textContent = s.time;
+            document.getElementById("result-card").style.display = "block";
+            document.getElementById("scan-status").textContent = "Student found!";
+            document.getElementById("scan-status").style.color = "#00ff88";
+        }
+
+        // ── SHOW ERROR ──
+        function showError(msg) {
+            document.getElementById("result-card").style.display = "none";
+            document.getElementById("error-msg").textContent = msg;
+            document.getElementById("error-card").style.display = "block";
+            document.getElementById("scan-status").textContent = "Not found — try again";
+            document.getElementById("scan-status").style.color = "#ff4444";
+        }
+    </script>
+</body>
+</html>
